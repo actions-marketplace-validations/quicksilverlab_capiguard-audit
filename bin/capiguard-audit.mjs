@@ -12,10 +12,10 @@ const help = `capiguard-audit — compare tracking signals in local rendered sto
   capiguard-audit inspect <capture.html> [--format md|json]
   capiguard-audit diff <before.html|baseline.json> <after.html> [--format md|json]
                       [--require-loader meta_pixel,consent_v2] [--fail-on-regression]
-                      [--github-summary]
+                      [--require-matched] [--github-summary]
 
 Markdown is the default. --github-summary appends to GITHUB_STEP_SUMMARY.
-Exit codes: 0 report produced, 1 opted-in regression, 2 input or usage error.
+Exit codes: 0 report produced, 1 opted-in regression, 2 input error or inconclusive matched comparison.
 `;
 
 async function readCapture(path) {
@@ -48,6 +48,7 @@ async function main([command, ...args]) {
   if (command === "diff") {
     options["require-loader"] = { type: "string", multiple: true };
     options["fail-on-regression"] = { type: "boolean" };
+    options["require-matched"] = { type: "boolean" };
     options["github-summary"] = { type: "boolean" };
   }
   const { values, positionals } = parseArgs({ args, options, allowPositionals: true });
@@ -68,7 +69,7 @@ async function main([command, ...args]) {
   const [before, after] = await Promise.all(positionals.map(readCapture));
   const report = command === "inspect"
     ? extractHtmlObservations(before, { inspectedAt: new Date().toISOString() })
-    : compareFixtures(before, after, { requireLoaders });
+    : compareFixtures(before, after, { requireLoaders, requireMatched: values["require-matched"] });
   if (values["github-summary"]) {
     await appendFile(process.env.GITHUB_STEP_SUMMARY, formatJobSummaryMd(report).trimEnd() + "\n\n");
   }
@@ -76,12 +77,13 @@ async function main([command, ...args]) {
     ? JSON.stringify(report, null, 2)
     : command === "inspect" ? formatDeveloperTicketMd(report) : formatDiffTicketMd(report);
   process.stdout.write(output.trimEnd() + "\n");
+  if (values["require-matched"] && report.status === "inconclusive") return 2;
   return values["fail-on-regression"] && report.status === "regression" ? 1 : 0;
 }
 
 try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
-  process.stderr.write("capiguard-audit: " + error.message + "\n");
+  process.stderr.write("capiguard-audit: Check the command, local files and output destinations. See --help.\n");
   process.exitCode = 2;
 }
