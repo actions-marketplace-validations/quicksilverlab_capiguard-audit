@@ -1,7 +1,7 @@
 // Standalone Action and CLI. Only the caller performs I/O.
 import { consentFacts, readConsent, validCalls } from "./consent.mjs";
 export const SCHEMA_VERSION = "1.0";
-export const RULE_VERSION = "2026.12.3";
+export const RULE_VERSION = "2026.12.4";
 export const MAX_HTML_BYTES = 2_200_000;
 const LABELS = Object.freeze({
   meta_pixel: "Meta Pixel", ga4: "GA4", gtm: "GTM", consent_v2: "Consent Mode v2 inline default",
@@ -115,12 +115,78 @@ function ambiguousScript(html) {
   return open;
 }
 
+// A static capture cannot establish computed visibility. Look for actual text
+// outside explicitly hidden subtrees. Require balanced serialized HTML rather
+// than guessing how a browser would repair a truncated page.
+const voidTags = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
+const ignoredTags = new Set("noscript iframe canvas object svg math audio video datalist".split(" "));
+function hiddenText(name, attrs) {
+  if (ignoredTags.has(name) || Object.hasOwn(attrs, "hidden") ||
+      /^(?:dialog|details)$/.test(name) && !Object.hasOwn(attrs, "open") ||
+      /^true$/i.test((attrs["aria-hidden"] || "").trim())) return true;
+  const css = (attrs.style || "").replace(/\/\*[\s\S]*?\*\//g, "");
+  // An escaped declaration can mask a visibility rule. Withhold this subtree
+  // when its inline style cannot be read literally.
+  if (/[\\&]/.test(css)) return true;
+  if (/(?:^|;)\s*(?:display\s*:\s*none|(?:content-)?visibility\s*:\s*(?:hidden|collapse))\s*(?:!\s*important\s*)?(?:;|$)/i.test(css))
+    return true;
+  for (const match of css.matchAll(/(?:^|;)\s*opacity\s*:\s*([^;]*)/gi)) {
+    const literal = match[1].replace(/!\s*important\s*$/i, "").trim().replace(/%$/, "");
+    if (!(Number(literal) > 0)) return true;
+  }
+  return false;
+}
+
+function hasText(fragment) {
+  // Numeric references may encode either blank space or real product text.
+  // Ignore named references as evidence. Plain words must stand on their own.
+  const text = fragment.replace(/&(?:#(x[\da-f]+|\d+)|[a-z][a-z\d]*);?/gi, (_, code) => {
+    if (!code) return " ";
+    const value = Number(/^x/i.test(code) ? "0" + code : code);
+    return value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : " ";
+  }).replace(/[\p{Default_Ignorable_Code_Point}]/gu, "").trim();
+  return /[\p{L}\p{Nd}]/u.test(text) && !/^(?:loading|please\s+wait)[\s.…]*$/i.test(text);
+}
+
 function documentShape(markup) {
-  const tags = Array.from(markup.matchAll(/<(\/?(?:html|head|body|main))(?=[\s/>])[^>]*>/gi), m => m[1].toLowerCase());
-  if (!["html head /head body /body /html", "html head /head body main /main /body /html"].includes(tags.join(" ")))
-    return false;
-  const section = tags.includes("main") ? /<main(?=[\s>])[^>]*>([\s\S]*?)<\/main>/i : /<body(?=[\s>])[^>]*>([\s\S]*?)<\/body>/i;
-  return Boolean(section.exec(markup)?.[1].replace(/<[^>]*>|&nbsp;|\s+/gi, "").trim());
+  const tokens = /<(\/?)([a-z][\w:.-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^"'><])*)>/iy;
+  const stack = [], shape = [];
+  let i = /^\s*<!doctype\s+html\s*>/i.exec(markup)?.[0].length || 0;
+  let section = "", bodyText = false, mainText = false;
+  while (i < markup.length) {
+    const next = markup.indexOf("<", i);
+    if (next < 0) return !markup.slice(i).trim() && complete();
+    if (section && !stack.at(-1)?.hidden && hasText(markup.slice(i, next))) {
+      if (section === "main") mainText = true;
+      else bodyText = true;
+    }
+    tokens.lastIndex = next;
+    const tag = tokens.exec(markup);
+    if (!tag) return false;
+    i = tokens.lastIndex;
+    const [, end, raw, tail] = tag, name = raw.toLowerCase();
+    if (["html", "head", "body", "main"].includes(name)) {
+      shape.push(end + name);
+      if (shape.length > 8) return false;
+      if (name === "body") section = end ? "" : "body";
+      if (name === "main") section = end ? "body" : "main";
+    }
+    if (end) {
+      if (tail.trim() || stack.pop()?.name !== name) return false;
+    } else if (!voidTags.has(name)) {
+      const foreign = name === "svg" || name === "math" || stack.at(-1)?.foreign;
+      if (foreign && /\/$/.test(tail)) continue;
+      if (stack.length >= 512) return false;
+      stack.push({name, foreign, hidden: stack.at(-1)?.hidden || hiddenText(name, attributes(tail))});
+    }
+  }
+  return complete();
+  function complete() {
+    if (stack.length) return false;
+    const order = shape.join(" ");
+    return order === "html head /head body main /main /body /html" ? mainText :
+      order === "html head /head body /body /html" && bodyText;
+  }
 }
 
 // Read script elements and resource URLs without executing HTML or fetching referenced assets.

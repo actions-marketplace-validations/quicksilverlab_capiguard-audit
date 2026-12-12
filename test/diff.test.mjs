@@ -177,7 +177,7 @@ test("the Action's actual composite step handles literal filenames and writes a 
 
 test("inspection reports limits of the HTML evidence", () => {
   const report = extractHtmlObservations(before, { inspectedAt: "2026-12-09T12:00:00.000Z" });
-  assert.equal(report.ruleVersion, "2026.12.3");
+  assert.equal(report.ruleVersion, "2026.12.4");
   assert.ok(report.notObservableFromHtml.length > 0);
   assert.ok(report.verificationSteps.length > 0);
 });

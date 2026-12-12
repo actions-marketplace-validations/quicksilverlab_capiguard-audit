@@ -21,7 +21,7 @@ Run `node example/run.mjs` from the repository root. The [manifest](fixtures/evi
 
 ## Written retest
 
-| Pair | Action result under rules `2026.12.3` | Disposition |
+| Pair | Action result under rules `2026.12.4` | Disposition |
 | --- | --- | --- |
 | `cup-17 → cup-18` | `regression` | Reproduced the missing references and second URL. |
 | `cup-18 → cup-19` | `changed` | Both missing references return. The URL count falls from two to one. No new regression warning. |
@@ -36,6 +36,6 @@ Run `node example/run.mjs` from the repository root. The [manifest](fixtures/evi
 | Merchant’s authorized tester | If allowed, use a separate permitted test journey and test destination. Check the intended destination, browser and server event names and event IDs privately, then inspect receipt and deduplication status. Never force a purchase event through a denied state. | No provider access or test events |
 | Release owner | Resolve discrepancies, document any remaining risk and record approval or rollback. Record whether the ticket changed the decision and whether the next release reused it. | Open |
 
-**Try one change.** Run `node --test --test-name-pattern="changed consent values" example/run.test.mjs`. The test substitutes `granted` for `denied` in the inline `ad_storage` default in memory. All four keys remain present. Rules `2026.12.3` identify that new literal and keep the ticket open. The earlier `v1.0.0` comparator missed this change.
+**Try one change.** Run `node --test --test-name-pattern="changed consent values" example/run.test.mjs`. The test substitutes `granted` for `denied` in the inline `ad_storage` default in memory. All four keys remain present. Rules `2026.12.4` identify that new literal and keep the ticket open. The earlier `v1.0.0` comparator missed this change.
 
 The captures contain script text only. The example runs offline and makes no requests to a storefront. There is no evidence here of duplicate deliveries, lost purchases, consent compliance, revenue impact or a live fix. A blocked or mismatched retest leaves the earlier finding unresolved. No live reviewer or merchant signed this example.

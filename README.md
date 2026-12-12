@@ -10,7 +10,7 @@ node example/run.mjs
 
 Look for `regression`, `changed` and `unchanged` across the three pairs. The sample reports `markup-restored` and leaves the release decision open. A matching file cannot tell you what a browser sent.
 
-**Source preview · 1.1.0-rc.1** · Use the files from this revision for the worked example. Marketplace `v1.0.0` and the older browser download check marker names and can miss a change from `denied` to `granted`. They lack the matched mode below. This preview uses rules `2026.12.3`. Rebuild saved JSON observations from the original HTML with the same version on both sides.
+**Source preview · 1.1.0-rc.2** · Use the files from this revision for the worked example. Marketplace `v1.0.0` and the older browser download check marker names and can miss a change from `denied` to `granted`. They lack the matched mode below. This preview uses rules `2026.12.4`. Rebuild saved JSON observations from the original HTML with the same version on both sides.
 
 ## Compare an authorized pair
 
@@ -36,6 +36,8 @@ node bin/capiguard-audit.mjs diff example/fixtures/before.html example/fixtures/
 ```
 
 Use a public HTTPS page path without credentials, private tokens, query or fragment. Keep variants and redirects in a separate private record. The market label uses a two-letter code with an optional subdivision. Record `before-choice`, `reject-optional` or `accept-optional` only when that accurately describes the recorded condition. Do not invent labels for ambiguous choices. The comparison checks the supplied labels and document structure. It cannot authenticate a shop, grant permission or prove capture completeness.
+
+**Check the captured product.** Open both originals and verify that the product loaded. Matched mode requires balanced, serialized markup with text in the main section, or in the body when the page has no main section. A hidden loading message, a blank character reference or an image alone cannot satisfy that check. The offline test skips explicitly hidden subtrees and can decline complex pages. It cannot evaluate external styles, execute scripts or establish what a shopper saw. An unchanged result covers only the tracking evidence inspected.
 
 **The most important counterexample.** If the same four inline Google consent keys remain but a value flips, the preview flags a regression for review. Try `node --test --test-name-pattern="changed consent values" example/run.test.mjs`. Inspect the new and removed facts to see which value changed. A regression flag is a prompt to investigate, even if the change was deliberate.
 

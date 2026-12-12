@@ -1,6 +1,6 @@
 {
   "name": "capiguard-audit",
-  "version": "1.1.0-rc.1",
+  "version": "1.1.0-rc.2",
   "description": "Compare tracking evidence in owner-supplied rendered storefront captures.",
   "type": "module",
   "bin": { "capiguard-audit": "./bin/capiguard-audit.mjs" },
