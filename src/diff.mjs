@@ -1,7 +1,7 @@
 // Standalone Action and CLI. Only the caller performs I/O.
 import { consentFacts, readConsent, validCalls } from "./consent.mjs";
 export const SCHEMA_VERSION = "1.0";
-export const RULE_VERSION = "2026.12.4";
+export const RULE_VERSION = "2026.12.5";
 export const MAX_HTML_BYTES = 2_200_000;
 const LABELS = Object.freeze({
   meta_pixel: "Meta Pixel", ga4: "GA4", gtm: "GTM", consent_v2: "Consent Mode v2 inline default",
@@ -148,14 +148,18 @@ function hasText(fragment) {
   return /[\p{L}\p{Nd}]/u.test(text) && !/^(?:loading|please\s+wait)[\s.…]*$/i.test(text);
 }
 
-function documentShape(markup) {
+const captureMeta = /^capiguard-(page|region|consent|captured-at)$/i;
+function documentShape(markup, hints) {
   const tokens = /<(\/?)([a-z][\w:.-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^"'><])*)>/iy;
-  const stack = [], shape = [];
+  const stack = [], shape = [], labels = new Set();
   let i = /^\s*<!doctype\s+html\s*>/i.exec(markup)?.[0].length || 0;
   let section = "", bodyText = false, mainText = false;
   while (i < markup.length) {
     const next = markup.indexOf("<", i);
     if (next < 0) return !markup.slice(i).trim() && complete();
+    // Text or flow content before a body can implicitly close the head.
+    // Don't infer how a browser would repair a malformed capture.
+    if (!section && markup.slice(i, next).trim()) return false;
     if (section && !stack.at(-1)?.hidden && hasText(markup.slice(i, next))) {
       if (section === "main") mainText = true;
       else bodyText = true;
@@ -165,6 +169,24 @@ function documentShape(markup) {
     if (!tag) return false;
     i = tokens.lastIndex;
     const [, end, raw, tail] = tag, name = raw.toLowerCase();
+    if (!end && !section) {
+      const parent = stack.at(-1)?.name;
+      if (name === "html") {
+        if (stack.length) return false;
+      } else if (name === "head" || name === "body") {
+        if (parent !== "html") return false;
+      } else if (!["head", "noscript"].includes(parent) ||
+                 !["meta", "base", "link", "noscript"].includes(name)) return false;
+    }
+    if (!end && name === "meta") {
+      const attrs = attributes(tail);
+      const label = captureMeta.exec(attrs.name || "")?.[1].toLowerCase();
+      if (label) {
+        if (stack.length !== 2 || stack[0].name !== "html" || stack[1].name !== "head"
+            || labels.has(label) || !Object.hasOwn(hints, label) || hints[label] !== attrs.content) return false;
+        labels.add(label);
+      }
+    }
     if (["html", "head", "body", "main"].includes(name)) {
       shape.push(end + name);
       if (shape.length > 8) return false;
@@ -182,7 +204,7 @@ function documentShape(markup) {
   }
   return complete();
   function complete() {
-    if (stack.length) return false;
+    if (stack.length || labels.size !== Object.keys(hints).length) return false;
     const order = shape.join(" ");
     return order === "html head /head body main /main /body /html" ? mainText :
       order === "html head /head body /body /html" && bodyText;
@@ -212,7 +234,7 @@ function parseDocument(html) {
       tokens.lastIndex = end < 0 ? masked.length : ending.lastIndex;
       previous = tokens.lastIndex;
     } else if (kind === "meta") {
-      const key = /^capiguard-(page|region|consent|captured-at)$/i.exec(attrs.name || "");
+      const key = captureMeta.exec(attrs.name || "");
       if (attrs[DUPLICATE_ATTRIBUTE]) hints.duplicate = true;
       if (key) {
         const label = key[1].toLowerCase();
@@ -314,8 +336,8 @@ export function extractHtmlObservations(html, meta = {}) {
   if (doc.hints.duplicate) return no("Repeated capture labels. Supply one record of each condition.");
   if (meta.requireMatched) {
     if (!/^\s*(?:<!doctype\s+html\s*>\s*)?<html(?:\s[^>]*)?>/i.test(html) ||
-        !documentShape(doc.markup) || !/<\/body>\s*<\/html>\s*$/i.test(doc.markup))
-      return no("Matched mode needs a complete document with a head, body, readable page content and closing tags.");
+        !documentShape(doc.markup, doc.hints) || !/<\/body>\s*<\/html>\s*$/i.test(doc.markup))
+      return no("Matched mode needs a complete document with capture labels directly inside the head, readable body content and closing tags.");
     const rootTag = /<html(?=[\s>])([^>]*)>/i.exec(doc.markup)?.[1] || "";
     const store = attributes(rootTag)["data-shop"];
     if (!/^[a-z0-9][a-z0-9_.-]{0,62}$/i.test(store || "") || (rootTag.match(/\bdata-shop\b/gi) || []).length !== 1)
@@ -498,17 +520,16 @@ export function compareFixtures(beforeText, afterText, options = {}) {
   return diffHtmlObservations(before, after, options);
 }
 
-// Escaping fixture-derived text keeps a job summary inert on untrusted pull requests.
+// Full local reports contain capture data even when escaped for Markdown.
 function markdown(value) {
   return String(value ?? "").replace(/[\r\n\x00-\x1f]/g, " ").replace(/&/g, "&amp;")
     .replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`*\[\]|]/g, "\\$&");
 }
 const bullets = (items, fallback) => items.length ? items.map(x => "- " + markdown(x)).join("\n") : fallback;
-function provenance(capture, concise = false) {
+function provenance(capture) {
   const conditions = capture.conditions || {};
   const time = capture.capturedAt ? "captured " + capture.capturedAt : "capture time unrecorded";
   const inspected = capture.inspectedAt ? " · inspected " + capture.inspectedAt : "";
-  if (concise) return [capture.source === "browser" ? "Browser HTML" : "HTML", time + inspected].join(" · ");
   const context = ["page", "region", "consent"].filter(key => conditions[key]).map(key => key + " " + conditions[key]);
   return [capture.source === "browser" ? "Browser HTML" : "HTML", time + inspected, ...context].map(markdown).join(" · ");
 }
@@ -516,32 +537,38 @@ function provenance(capture, concise = false) {
 export function formatDeveloperTicketMd(report) {
   const facts = listObservationFacts(report);
   return ["# CapiGuard developer ticket", "", "Status: " + markdown(report.status),
+    "Private report. Keep capture details and identifiers in the authorized workspace.",
     "Source: " + provenance(report), "Schema: " + SCHEMA_VERSION + " · Rules: " + RULE_VERSION,
     "", "## Observed in the capture", "", report.status === "inconclusive" ? markdown(report.reason) : bullets(facts, "Recognizable storefront markup. No supported tracking reference was visible."),
     "", "## What still needs verification", "", bullets(report.notObservableFromHtml, ""),
     "", "## Inspection steps", "", bullets(report.verificationSteps, ""), "", "## Retest", "", RETEST, ""].join("\n");
 }
 
-function diffSummary(diff, concise = false) {
-  function section(items, fallback) {
-    if (!concise) return bullets(items, fallback);
-    const first = items.slice(0, 6).map(item => item.length > 230 ? item.slice(0, 229) + "…" : item);
-    if (first.length < items.length) first.push("Plus " + (items.length - first.length) + " more in the full diff.");
-    return bullets(first, fallback);
-  }
-  return ["# CapiGuard theme diff", "", "Status: " + markdown(diff.status),
-    "Rules: " + RULE_VERSION + " · Schema: " + SCHEMA_VERSION,
-    "", "Before: " + provenance(diff.before, concise), "After: " + provenance(diff.after, concise),
-    "", markdown(diff.scope), ...(diff.reason ? ["", markdown(diff.reason)] : []),
-    "", "## Regressions to inspect", "", section(diff.regressions, diff.status === "inconclusive" ? "No conclusion. Resolve the evidence gap first." : "None identified."),
-    "", "## Added", "", section(diff.added, "None observed."),
-    "", "## Removed", "", section(diff.removed, "None observed.")];
-}
+// Job summaries can be seen by everyone with access to the run. Never render
+// capture text, including reasons, identifiers embedded in facts, or paths.
 export function formatJobSummaryMd(diff) {
-  return [...diffSummary(diff, true), "", "Unchanged observations: " + diff.unchanged.length, "", "Retest: " + diff.retest, ""].join("\n");
+  const known = ["regression", "changed", "unchanged"].includes(diff.status);
+  const complete = [diff.regressions, diff.added, diff.removed, diff.unchanged].every(Array.isArray);
+  const status = known && complete ? diff.status : "inconclusive";
+  const result = status === "inconclusive"
+    ? ["No conclusion. Review the evidence privately and recapture the pair."]
+    : ["- Regressions to inspect: " + diff.regressions.length,
+       "- Added: " + diff.added.length, "- Removed: " + diff.removed.length,
+       "- Unchanged: " + diff.unchanged.length];
+  return ["# CapiGuard theme diff", "", "Status: " + status, "Rules: " + RULE_VERSION,
+    "", ...result, "", "This check covers HTML references only. Verify runtime behavior separately.",
+    "", "Retest: " + (diff.retest === MATCHED_RETEST ? MATCHED_RETEST : RETEST), ""].join("\n");
 }
 export function formatDiffTicketMd(diff) {
-  return [...diffSummary(diff), "", "## Unchanged", "", bullets(diff.unchanged, "None observed."),
+  return ["# CapiGuard theme diff", "", "Status: " + markdown(diff.status),
+    "Private report. Keep capture details and identifiers in the authorized workspace.",
+    "Rules: " + RULE_VERSION + " · Schema: " + SCHEMA_VERSION,
+    "", "Before: " + provenance(diff.before), "After: " + provenance(diff.after),
+    "", markdown(diff.scope), ...(diff.reason ? ["", markdown(diff.reason)] : []),
+    "", "## Regressions to inspect", "", bullets(diff.regressions, diff.status === "inconclusive" ? "No conclusion. Resolve the evidence gap first." : "None identified."),
+    "", "## Added", "", bullets(diff.added, "None observed."),
+    "", "## Removed", "", bullets(diff.removed, "None observed."),
+    "", "## Unchanged", "", bullets(diff.unchanged, "None observed."),
     "", "## What still needs verification", "", bullets(diff.notObservableFromHtml, ""),
     "", "## Inspection steps", "", bullets(diff.verificationSteps, ""), "", "## Retest", "", diff.retest, ""].join("\n");
 }

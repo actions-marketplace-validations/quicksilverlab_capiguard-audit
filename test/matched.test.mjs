@@ -115,11 +115,65 @@ test("portable baselines with absent, malformed or older consent observations ar
   }
 });
 
+test("matched labels must be direct children of head on both sides", () => {
+  for (const original of [before, read("candidate"), repaired]) {
+    const labels = original.match(/<meta name="capiguard-[^>]+>/g);
+    assert.equal(labels.length, 4);
+    for (const label of labels) {
+      const bare = original.replace(label, "");
+      for (const misplaced of [
+        bare.replace("<body>", "<body>" + label),
+        bare.replace("</head>", "</head>" + label),
+        bare.replace("</head>", "<noscript>" + label + "</noscript></head>"),
+        bare.replace("</head>", "<div></div>" + label + "</head>"),
+        bare.replace("</head>", "Page content" + label + "</head>")
+      ]) {
+        assert.notEqual(misplaced, bare);
+        assert.equal(compare(before, misplaced).status, "inconclusive");
+        assert.equal(compare(misplaced, repaired).status, "inconclusive");
+      }
+    }
+  }
+  const mixed = repaired.replace('<meta name="capiguard-region" content="US">',
+    "<META content='US' NAME='CAPIGUARD-REGION' />");
+  assert.notEqual(mixed, repaired);
+  assert.equal(compare(before, mixed).status, "unchanged");
+  const bodyMeta = repaired.replace("<body>", '<body><meta itemprop="sku" content="cup">');
+  assert.equal(compare(before, bodyMeta).status, "unchanged");
+});
+
+const extraCode = repaired.replace("</body>", '<script src="/checkout.js?ref=G-ORDER0007"></script></body>');
+test("job summaries expose counts and status without copying private report fields", () => {
+  const result = compare(before, extraCode);
+  assert.equal(result.status, "changed");
+  const summary = formatJobSummaryMd(result);
+  assert.match(summary, /Status: changed/);
+  assert.ok(summary.includes("Added: " + result.added.length));
+  assert.doesNotMatch(summary, /G-ORDER0007|seven\.shops|cup|2026-12-10|reject-optional/);
+  const removed = compare(extraCode, before);
+  assert.equal(removed.status, "regression");
+  assert.doesNotMatch(formatJobSummaryMd(removed), /G-ORDER0007/);
+  const baseline = extractHtmlObservations(before);
+  baseline.status = "inconclusive";
+  baseline.reason = "PRIVATE_SAMPLE";
+  const unknown = compareFixtures(JSON.stringify(baseline), repaired);
+  assert.match(unknown.reason, /PRIVATE_SAMPLE/);
+  const refusal = formatJobSummaryMd(unknown);
+  assert.match(refusal, /No conclusion/);
+  assert.doesNotMatch(refusal, /PRIVATE_SAMPLE|Added: 0|seven\.shops/);
+  const polluted = {...result, reason:"PRIVATE_SAMPLE", scope:"PRIVATE_SAMPLE", retest:"PRIVATE_SAMPLE"};
+  assert.doesNotMatch(formatJobSummaryMd(polluted), /PRIVATE_SAMPLE/);
+  assert.match(formatJobSummaryMd({...polluted, status:"PRIVATE_SAMPLE"}), /Status: inconclusive/);
+});
+
 test("matched CLI and composite step stop on uncertain inputs, preserve regression and success codes", () => {
   const workflow = readFileSync(join(root, "action.yml"), "utf8");
   const script = workflow.split("      run: |\n")[1].trimEnd().replace(/^        /gm, "");
   const target = join(folder, "after.html");
   for (const [source, code, status] of [[repaired,0,"unchanged"], [read("candidate"),1,"regression"],
+      [extraCode,0,"changed"],
+      [repaired.replace('<meta name="capiguard-region" content="US">', "")
+        .replace("<body>", '<body><meta name="capiguard-region" content="US">'),2,"inconclusive"],
       [repaired.replace("ad_storage: 'denied'", "ad_storage: 'granted'"),1,"regression"],
       [repaired.replace("capiguard-consent", "missing"),2,"inconclusive"],
       [inline("gtag('consent','default',compute());"),2,"inconclusive"]]) {
@@ -136,6 +190,7 @@ test("matched CLI and composite step stop on uncertain inputs, preserve regressi
     });
     assert.equal(action.status, code, action.stderr);
     assert.equal(action.stdout, "");
+    assert.doesNotMatch(readFileSync(summary,"utf8"), /G-ORDER0007|G-[A-Z0-9]{4,}|GTM-|seven\.shops|studio-cup|2026-12-10/);
     assert.match(readFileSync(summary,"utf8"),new RegExp("Status: " + status));
   }
 });

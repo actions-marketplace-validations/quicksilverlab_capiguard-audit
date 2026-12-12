@@ -10,7 +10,7 @@ node example/run.mjs
 
 Look for `regression`, `changed` and `unchanged` across the three pairs. The sample reports `markup-restored` and leaves the release decision open. A matching file cannot tell you what a browser sent.
 
-**Source preview · 1.1.0-rc.2** · Use the files from this revision for the worked example. Marketplace `v1.0.0` and the older browser download check marker names and can miss a change from `denied` to `granted`. They lack the matched mode below. This preview uses rules `2026.12.4`. Rebuild saved JSON observations from the original HTML with the same version on both sides.
+**Source preview · 1.1.0-rc.3** · Use the files from this revision for the worked example. Marketplace `v1.0.0` and the older browser download check marker names and can miss a change from `denied` to `granted`. They lack the matched mode below. This preview uses rules `2026.12.5`. Rebuild saved JSON observations from the original HTML with the same version on both sides.
 
 ## Compare an authorized pair
 
@@ -25,7 +25,7 @@ node bin/capiguard-audit.mjs diff example/fixtures/before.html example/fixtures/
   --require-matched --format md
 ```
 
-**Matched mode** requires two complete HTML documents, each up to 2,200,000 UTF-8 bytes. The structural check expects a head, a body, recognizable storefront markup, readable page text and closing tags. If a main section is present, supply a single populated main section. Have the capture tool record an anonymous shop label and the verified conditions. This example shows the opening tags only.
+**Matched mode** requires two complete HTML documents, each up to 2,200,000 UTF-8 bytes. The structural check expects a head, a body, recognizable storefront markup, readable page text and closing tags. If a main section is present, supply a single populated main section. Have the capture tool record an anonymous shop label and the verified conditions. Place the page, region and consent labels directly inside the head. Any capture timestamp belongs there too. Labels in a body or nested fallback can make the comparison inconclusive. This example shows the opening tags only.
 
 ```html
 <html lang="en-US" data-shop="shop-07">
@@ -62,7 +62,9 @@ Use **both** flags to stop on a regression or inconclusive evidence. Removed Met
 
 ## Try the composite Action
 
-Review and copy this source under `tools/capiguard-action/`. The manual example uses only the synthetic fixtures and compares the original with the repaired version. Change `retest.html` to `candidate.html` for an expected failing check. Trigger only from a reviewed commit. GitHub job summaries expose observed IDs and loader names to readers of the run.
+Review and copy this source under `tools/capiguard-action/`. The manual example uses only the synthetic fixtures and compares the original with the repaired version. Change `retest.html` to `candidate.html` for an expected failing check. Trigger only from a reviewed commit. This preview limits the GitHub job summary to status, counts and fixed instructions. An inconclusive comparison gives no counts. Older versions can show observed IDs in the summary.
+
+**Keep the full report private.** Local Markdown and JSON can include page paths, store details or strings that look like tracking IDs, including unrelated references from scripts. Check the original before acting on a match. The composite step discards standard output. When running the CLI directly, `--github-summary` still writes the full report to standard output. Redirect it to an authorized private destination or discard it before using the command in CI.
 
 ```yaml
 name: Theme release diff
