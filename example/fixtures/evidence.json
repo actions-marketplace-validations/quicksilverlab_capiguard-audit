@@ -1,0 +1,66 @@
+{
+  "scenario": {
+    "authorization": "simulated-owner-approval-for-local-fixtures-only",
+    "store": "shop-07",
+    "url": "https://seven.shops.example/products/studio-cup",
+    "market": "US",
+    "consent": "reject-optional",
+    "session": "fresh-logged-out",
+    "browser": "Chromium 131 / 1440x900 / en-US / America/New_York",
+    "mode": "preview-rendered-dom",
+    "checkpoint": "banner-dismissed-plus-5s"
+  },
+  "captures": {
+    "before": {
+      "build": "cup-17",
+      "capturedAt": "2026-12-10T10:00:00Z",
+      "authorization": "simulated-owner-approval-for-local-fixtures-only",
+      "store": "shop-07",
+      "url": "https://seven.shops.example/products/studio-cup",
+      "market": "US",
+      "consent": "reject-optional",
+      "session": "fresh-logged-out",
+      "browser": "Chromium 131 / 1440x900 / en-US / America/New_York",
+      "mode": "preview-rendered-dom",
+      "checkpoint": "banner-dismissed-plus-5s",
+      "httpStatus": 200,
+      "contentType": "text/html",
+      "complete": true,
+      "sha256": "4b656893758591b555e7d189005108fe20f9c9859aabf4e9e3a8ffdb72d455bf"
+    },
+    "candidate": {
+      "build": "cup-18",
+      "capturedAt": "2026-12-10T10:15:00Z",
+      "authorization": "simulated-owner-approval-for-local-fixtures-only",
+      "store": "shop-07",
+      "url": "https://seven.shops.example/products/studio-cup",
+      "market": "US",
+      "consent": "reject-optional",
+      "session": "fresh-logged-out",
+      "browser": "Chromium 131 / 1440x900 / en-US / America/New_York",
+      "mode": "preview-rendered-dom",
+      "checkpoint": "banner-dismissed-plus-5s",
+      "httpStatus": 200,
+      "contentType": "text/html",
+      "complete": true,
+      "sha256": "483bc9dcab5e5a9c2d4f8b9499f778cfa2c2148a49c08d6e6758d2f57884cfd8"
+    },
+    "retest": {
+      "build": "cup-19",
+      "capturedAt": "2026-12-10T10:45:00Z",
+      "authorization": "simulated-owner-approval-for-local-fixtures-only",
+      "store": "shop-07",
+      "url": "https://seven.shops.example/products/studio-cup",
+      "market": "US",
+      "consent": "reject-optional",
+      "session": "fresh-logged-out",
+      "browser": "Chromium 131 / 1440x900 / en-US / America/New_York",
+      "mode": "preview-rendered-dom",
+      "checkpoint": "banner-dismissed-plus-5s",
+      "httpStatus": 200,
+      "contentType": "text/html",
+      "complete": true,
+      "sha256": "974d6f58fca0c67af3abe520a00f596f5173fed9711b55cf52cc10ef0852be3f"
+    }
+  }
+}

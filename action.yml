@@ -17,6 +17,9 @@ inputs:
   fail_on_regression:
     description: Set to true to return a failing exit code when a regression is detected.
     default: 'false'
+  require_matched:
+    description: Require two complete labeled HTML captures and stop on inconclusive evidence.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -27,8 +30,14 @@ runs:
         AFTER_CAPTURE: ${{ inputs.after_file }}
         REQUIRED_LOADERS: ${{ inputs.require_loaders }}
         FAIL_ON_REGRESSION: ${{ inputs.fail_on_regression }}
+        REQUIRE_MATCHED: ${{ inputs.require_matched }}
       run: |
         args=(diff --github-summary)
+        case "${REQUIRE_MATCHED-false}" in
+          true) args+=(--require-matched) ;;
+          false) ;;
+          *) echo 'require_matched must be true or false.' >&2; exit 2 ;;
+        esac
         if [[ -n "$REQUIRED_LOADERS" ]]; then
           args+=(--require-loader "$REQUIRED_LOADERS")
         fi
